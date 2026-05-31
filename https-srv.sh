@@ -88,7 +88,8 @@ function in_func () { "$@"; }
 
 
 function srvlog () {
-  <<<"$(date +'%F %T') #$$ $*" tee -a "$DROPANOTE_LOGFN" | defused2tty
+  printf -- '%(%F %T)T %s' -1 "#$$ $*" |
+    tee --append -- "$DROPANOTE_LOGFN" | defused2tty
 }
 
 
@@ -98,7 +99,7 @@ function cfg_default () {
 
 
 function mostly_unique_id () {
-  date +"%Y-%m%d-%H%M-$$"
+  printf -- '%(%Y-%m%d-%H%M)T-%s\n' -1 $$
 }
 
 
@@ -581,7 +582,8 @@ function serve_submit () {
     ) >"$SAVE_BFN.head"
     RV=$?
     [ "$RV" == 0 ] || srvlog "E: Failed ($RV) to save $SAVE_BFN.head"
-    REQ_BODY="$(https_read_body | tee -a "$DROPANOTE_LOGFN" "$SAVE_BFN.body")"
+    REQ_BODY="$(https_read_body |
+      tee --append -- "$DROPANOTE_LOGFN" "$SAVE_BFN.body")"
     RV=$?
     if [ "$RV" != 0 ]; then
       srvlog "E: Failed ($RV) to save $SAVE_BFN.body"
@@ -590,7 +592,7 @@ function serve_submit () {
     srvlog "D: request has been saved to $SAVE_BFN.{head,body}"
     BODY_SIZE="$(stat -c %s "$SAVE_BFN.body")"
   else
-    REQ_BODY="$(https_read_body | tee -a "$DROPANOTE_LOGFN")"
+    REQ_BODY="$(https_read_body | tee --append -- "$DROPANOTE_LOGFN")"
     srvlog "D: request has been logged to $DROPANOTE_LOGFN"
     BODY_SIZE="${#REQ_BODY}"
   fi
