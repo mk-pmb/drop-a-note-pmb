@@ -230,16 +230,14 @@ function https_serve_req () {
   local REQ_PROTO="${REQ_PATH##* }"
   REQ_PATH="${REQ_PATH% *}"
 
-  local REQ_CLEN="$(<<<"$REQ_HEAD" grep -xPe 'Content-Length:\s*\d+' -m 1 \
-    | grep -oPe '\d+$')"
-  local REQ_AUTH="$(<<<"$REQ_HEAD" sed -nre 's~^Authorization:\s*~~p')"
-  local REQ_ALLCOOKIES="$(<<<"$REQ_HEAD" sed -nre '
-    s~\r~~g
-    s~\s*\;\s*~\n~g
-    s~^Cookie:\s*~~p')"
+  local REQ_CLEN="$(echo "$REQ_HEAD" |
+    grep -xPe 'Content-Length:\s*\d+' -m 1 | grep -oPe '\d+$')"
+  local REQ_AUTH="$(echo "$REQ_HEAD" sed -nre 's~^Authorization:\s*~~p')"
+  local SED='s~\r~~g; s~\s*\;\s*~\n~g; s~^Cookie:\s*~~p'
+  local REQ_ALLCOOKIES="$(echo "$REQ_HEAD" | sed -nre "$SED")"
   local -A REQ_COOKIES=() # not implemented yet
-  local REQ_SESS="$(<<<"$REQ_ALLCOOKIES" grep -xPe 'sess=[A-Za-z0-9_\-]+' \
-    -m 1 | cut -d = -f 2-)"
+  local REQ_SESS="$(echo "$REQ_ALLCOOKIES" |
+    grep -xPe 'sess=[A-Za-z0-9_\-]+' -m 1 | cut -d = -f 2-)"
 
   local REQ_LOGMSG="$REMOTE_ADDR $REQ_MTHD $REQ_PATH"
   [ "${REQ_CLEN:-0}" -gt 0 ] && REQ_LOGMSG+=" body:$REQ_CLEN"
@@ -278,7 +276,7 @@ function https_serve_req () {
 
   local RGX="${CFG[legit_path_rgx:$REQ_MTHD]}"
   [ -n "$RGX" ] || RGX="${CFG[legit_path_rgx]}"
-  <<<"$REQ_PATH" grep -qxPe "$RGX" \
+  echo "$REQ_PATH" | grep -qxPe "$RGX" \
     || https_error 403 'Access denied' 'Suspicious URL'
   REQ_PATH="${REQ_PATH#/}"
   local REQ_BASEDIR="$(dirname "$REQ_PATH"x)"
@@ -537,7 +535,7 @@ function dump_socat_env () {
 function serve_dwnl_redir () {
   [ "$REQ_MTHD" == get ] || https_error 405 'Method not allowed'
   local DL_FN="/${REQ_QSTR#\.=}"
-  DL_FN="$(<<<"$DL_FN" grep -xPe "${CFG[legit_path_rgx]}")"
+  DL_FN="$(echo "$DL_FN" | grep -xPe "${CFG[legit_path_rgx]}")"
   DL_FN="${DL_FN#/}"
   https_temp_redir_file "${DL_FN:-${CFG[index-fn]}}"
 }
@@ -549,7 +547,7 @@ function serve_socat_debug () {
   dump_socat_env 's~: ~&\t~'
   echo
   echo 'HEAD:'
-  <<<"$REQ_HEAD" nl -ba
+  echo "$REQ_HEAD" | nl -ba
   echo 'BODY:'
   https_read_body | nl -ba
 }
@@ -576,7 +574,7 @@ function serve_submit () {
   local BODY_SIZE=
   local RV=
   [ "${DEBUGLEVEL:-0}" -ge 4 ] && dump_socat_env 's!^!X-Socat-!' >&2
-  [ "${DEBUGLEVEL:-0}" -ge 2 ] && <<<"$REQ_HEAD" defused2tty
+  [ "${DEBUGLEVEL:-0}" -ge 2 ] && { echo "$REQ_HEAD" | defused2tty }
 
   if [ -n "$SAVE_BFN" ]; then
     SAVE_BFN+="$(mostly_unique_id)"
@@ -602,7 +600,7 @@ function serve_submit () {
   fi
   echo "  <p>[$(date +%T)] received ${BODY_SIZE:-?error?} bytes</p>"
   echo '</body></html>'
-  <<<"$REQ_BODY" defused2tty
+  echo "$REQ_BODY" | defused2tty
 }
 
 
