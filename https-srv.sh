@@ -19,16 +19,8 @@ function drop_a_note () {
   export DROPANOTE_CONFIG
 
   case "$1" in
-    --test-defused2tty )
-      perl -e '
-        binmode STDOUT;
-        for $idx (0..255, 10) { print chr($idx); }
-        ' | defused2tty
-      return $?;;
-    --defused2tty ) defused2tty; return $?;;
-    --read-body-maxlen )
-      read_body_maxlen "${@:2}"
-      return 0;;
+    '' ) ;;
+    --func=* ) "${1#*=}" "${@:2}"; return $?;;
     -* ) return 1$(echo "E: unsupported option: $1" >&2);;
   esac
 
@@ -160,12 +152,19 @@ function gen_sed_ansi_invert () {
     '
 }
 
+
 function defused2tty () {
   # local SED_SCRIPT="$(gen_sed_utf8ctrl)"
   local SED_SCRIPT="$(gen_sed_ansi_invert)"
   [ -n "$SED_SCRIPT" ] || SED_SCRIPT='b no_sed_script'
   tr -c '\n\r\t\033\040-\177' '\000' \
     | tr '\n' '\001' | csed -re "$SED_SCRIPT" >&2
+}
+
+
+function defused2tty__test () {
+  # ./https-srv.sh --func=defused2tty__test
+  echo -e "$(printf -- '\\x%02X' {0..255})" | "${FUNCNAME%__*}"
 }
 
 
