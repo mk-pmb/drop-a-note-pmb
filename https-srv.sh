@@ -486,7 +486,8 @@ function https_reply_head () {
     ) DT:${DOC_TITLE:---} LM: $LOG_MSG"
   LOG_MSG="${LOG_MSG% LM: }"
   srvlog "$LOG_MSG"
-  printf '%s\r\n' "HTTP/1.0 $HTTP_STATUS" "Date: $(http_date)"
+  echo "HTTP/1.0 $HTTP_STATUS"$'\r'
+  echo "Date: $(http_date)"$'\r'
 
   local EXPY="$EXPIRY_DATE"
   [ -n "$EXPY" ] || EXPY="${CFG[expiry:$REQ_MTHD:$REQ_PATH]}"
@@ -494,14 +495,14 @@ function https_reply_head () {
   [ -n "$EXPY" ] || EXPY="${CFG[expiry:$REQ_MTHD:*]}"
   [ -n "$EXPY" ] || EXPY="${CFG[expiry:*:*]}"
   [ -n "$EXPY" ] || EXPY='@42'
-  [ "$EXPY" == - ] || printf '%s\r\n' "Expires: $(http_date --date="$EXPY")"
+  [ "$EXPY" == - ] || echo "Expires: $(http_date --date="$EXPY")"$'\r'
 
-  # [ -z "$DOC_TITLE" ] || printf '%s\r\n' "Title: $DOC_TITLE"
-  [ "$CTYPE" == -/- ] || printf '%s\r\n' "Content-Type: ${CTYPE:-text/html}"
-  [ -z "$CLENGTH" ] || printf '%s\r\n' "Content-Length: $CLENGTH"
-  [ -z "$EXTRA_HEADER" ] || printf '%s\r\n' "$EXTRA_HEADER"
+  # [ -z "$DOC_TITLE" ] || echo "Title: $DOC_TITLE"$'\r'
+  [ "$CTYPE" == -/- ] || echo "Content-Type: ${CTYPE:-text/html}"$'\r'
+  [ -z "$CLENGTH" ] || echo "Content-Length: $CLENGTH"$'\r'
+  [ -z "$EXTRA_HEADER" ] || echo "$EXTRA_HEADER"$'\r'
 
-  printf '%s\r\n' ''
+  echo $'\r'
   if [ -z "$CTYPE" ]; then
     echo '<!DOCTYPE html><html lang="en"><head>'
     echo '  <meta charset="UTF-8" />'
