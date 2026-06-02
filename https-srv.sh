@@ -195,17 +195,18 @@ function https_temp_redir () {
 
 
 function https_temp_redir_file () {
-  # pick the earliest file that exists, or the last option if none exist.
-  local FN="$*"
-  FN="${FN// /$'\n'}"
-  FN="${FN//\|/$'\n'}"
-  local FNS=()
-  readarray -t FNS <<<"$FN"
-  for FN in "${FNS[@]}"; do
-    [ -f "${REQ_BASEDIR:-.}/$FN" ] && break
+  # Pick the first file in list that exists, or the last option if none exist.
+  local TODO="$*" VAL= PICK=
+  TODO="${TODO//[$'\n\t|']/ } " # Final space is to guarantee last split
+  while [ -n "$TODO" ]; do
+    VAL="${TODO%% *}"
+    TODO="${TODO# *}"
+    [ -n "$VAL" ] || continue
+    PICK="$VAL"
+    [ -f "${REQ_BASEDIR:-.}/$VAL" ] && break
   done
-  [ -n "$FN" ] && FN="./$FN"
-  "${FUNCNAME%_*}" "$FN"
+  [ -z "$PICK" ] || FN="./$PICK"
+  "${FUNCNAME%_*}" "$PICK"
   return $?
 }
 
