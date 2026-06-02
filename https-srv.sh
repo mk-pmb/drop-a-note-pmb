@@ -61,7 +61,7 @@ function drop_a_note_socat_switch () {
   local SOCK_OPTS="${CFG[socat-opts]}"
   SOCK_OPTS="${SOCK_OPTS%,}"
   SOCK_OPTS="${SOCK_OPTS#,}"
-  [ -n "$SOCK_OPTS" ] && SOCAT_LISTEN+=",$SOCK_OPTS"
+  [ -z "$SOCK_OPTS" ] || SOCAT_LISTEN+=",$SOCK_OPTS"
   SOCAT_LISTEN+=",reuseaddr,fork"
 
   if [ "$SSL_MTHD" != unencrypted ]; then
@@ -240,8 +240,8 @@ function https_serve_req () {
     grep -xPe 'sess=[A-Za-z0-9_\-]+' -m 1 | cut -d = -f 2-)"
 
   local REQ_LOGMSG="$REMOTE_ADDR $REQ_MTHD $REQ_PATH"
-  [ "${REQ_CLEN:-0}" -gt 0 ] && REQ_LOGMSG+=" body:$REQ_CLEN"
-  [ -n "$REQ_SESS" ] && REQ_LOGMSG+=" sess:$REQ_SESS"
+  [ "${REQ_CLEN:-0}" == 0 ] || REQ_LOGMSG+=" body:$REQ_CLEN"
+  [ -z "$REQ_SESS" ] || REQ_LOGMSG+=" sess:$REQ_SESS"
   srvlog "$REQ_LOGMSG"
 
   [ -z "$DROPANOTE_CONFIG" ] \
@@ -270,7 +270,7 @@ function https_serve_req () {
     || https_error 413 'Payload too large' "max. ${CFG[body-maxlen]} bytes"
 
   local REQ_QSTR="${REQ_PATH#*\?}"
-  [ "$REQ_QSTR" == "$REQ_PATH" ] && REQ_QSTR=
+  [ "$REQ_QSTR" != "$REQ_PATH" ] || REQ_QSTR=
   export QUERY_STRING="$REQ_QSTR"
   REQ_PATH="${REQ_PATH%%\?*}"
 
@@ -287,7 +287,7 @@ function https_serve_req () {
   [ -n "$REQ_FILE" ] || REQ_FILE="${CFG[path:$REQ_PATH]}"
   [ -n "$REQ_FILE" ] || REQ_FILE="www:$REQ_PATH"
   local HND_CMD=( "${REQ_FILE%%:*}" )
-  [ "${HND_CMD[0]}" == "$REQ_FILE" ] && HND_CMD=( '??' )
+  [ "${HND_CMD[0]}" != "$REQ_FILE" ] || HND_CMD=( '??' )
   REQ_FILE="${REQ_FILE#*:}"
   case "${HND_CMD[0]}" in
     www )
@@ -312,10 +312,12 @@ function https_serve_req () {
     * ) https_error 500 'Internal Server Error' 'config: bad alias';;
   esac
 
-  [ "${DEBUGLEVEL:-0}" -ge 1 ] && \
+  [ "${DEBUGLEVEL:-0}" -lt 1 ] ||
     srvlog "response: ${HND_CMD[*]} '$REQ_FILE'"
   if [ -n "$REQ_FILE" ]; then
-    [ "${REQ_FILE:0:2}" == '~/' ] && REQ_FILE="$HOME/${REQ_FILE:2}"
+    case "$REQ_FILE" in
+      '~/'* ) REQ_FILE="$HOME/${REQ_FILE:2}";;
+    esac
     HND_CMD+=( "$REQ_FILE" )
   fi
   "${HND_CMD[@]}"
@@ -383,7 +385,7 @@ function serve_file () {
 
   local AUTH_FILE=
   for AUTH_FILE in "$SRC_FN".{auth,passwd} ''; do
-    [ -n "$AUTH_FILE" -a -e "$AUTH_FILE" ] && break
+    [ -f "$AUTH_FILE" ] && break
   done
   if [ -n "$AUTH_FILE" ]; then
     if ! auch_basic_check_file "$AUTH_FILE"; then
@@ -417,7 +419,7 @@ function serve_file () {
       * ) CTYPE=http/403;;
     esac
   fi
-  [ "$CTYPE" == http/403 ] && https_error 403 'Access denied'
+  [ "$CTYPE" != http/403 ] || https_error 403 'Access denied'
   [ -n "$CTYPE" ] || CTYPE=application/octet-stream
 
   local SRC_FLT="${CFG[filter:$FN_EXT_ORIG]}"
@@ -492,12 +494,12 @@ function https_reply_head () {
   [ -n "$EXPY" ] || EXPY="${CFG[expiry:$REQ_MTHD:*]}"
   [ -n "$EXPY" ] || EXPY="${CFG[expiry:*:*]}"
   [ -n "$EXPY" ] || EXPY='@42'
-  [ "$EXPY" != - ] && printf '%s\r\n' "Expires: $(http_date --date="$EXPY")"
+  [ "$EXPY" == - ] || printf '%s\r\n' "Expires: $(http_date --date="$EXPY")"
 
-  # [ -n "$DOC_TITLE" ] && printf '%s\r\n' "Title: $DOC_TITLE"
-  [ "$CTYPE" != -/- ] && printf '%s\r\n' "Content-Type: ${CTYPE:-text/html}"
-  [ -n "$CLENGTH" ] && printf '%s\r\n' "Content-Length: $CLENGTH"
-  [ -n "$EXTRA_HEADER" ] && printf '%s\r\n' "$EXTRA_HEADER"
+  # [ -z "$DOC_TITLE" ] || printf '%s\r\n' "Title: $DOC_TITLE"
+  [ "$CTYPE" == -/- ] || printf '%s\r\n' "Content-Type: ${CTYPE:-text/html}"
+  [ -z "$CLENGTH" ] || printf '%s\r\n' "Content-Length: $CLENGTH"
+  [ -z "$EXTRA_HEADER" ] || printf '%s\r\n' "$EXTRA_HEADER"
 
   printf '%s\r\n' ''
   if [ -z "$CTYPE" ]; then
@@ -516,7 +518,7 @@ function https_error () {
   https_reply_head HTTP_STATUS="$ERR_NUM $ERR_TITLE" CTYPE= \
     DOC_TITLE="$ERR_TITLE" LOG_MSG="$ERR_DESCR"
   echo "  <h2>$ERR_TITLE</h2>"
-  [ -n "$ERR_DESCR" ] && echo "  <p>$ERR_DESCR</p>"
+  [ -z "$ERR_DESCR" ] || echo "  <p>$ERR_DESCR</p>"
   echo '</body></html>'
   exit 0
 }
@@ -556,7 +558,7 @@ function serve_socat_debug () {
 function serve_wrap_stdio () {
   CTYPE='text/plain' https_reply_head
   local STDIN_SRC=( https_read_body )
-  [ "$REQ_MTHD" == get ] && STDIN_SRC=( false )
+  [ "$REQ_MTHD" != get ] || STDIN_SRC=( false )
   "${STDIN_SRC[@]}" | "$@" 2>&1
 }
 
@@ -573,8 +575,8 @@ function serve_submit () {
   local SAVE_BFN="${CFG[body-storage]}"
   local BODY_SIZE=
   local RV=
-  [ "${DEBUGLEVEL:-0}" -ge 4 ] && dump_socat_env 's!^!X-Socat-!' >&2
-  [ "${DEBUGLEVEL:-0}" -ge 2 ] && { echo "$REQ_HEAD" | defused2tty }
+  [ "${DEBUGLEVEL:-0}" -lt 4 ] || dump_socat_env 's!^!X-Socat-!' >&2
+  [ "${DEBUGLEVEL:-0}" -lt 2 ] || { echo "$REQ_HEAD" | defused2tty }
 
   if [ -n "$SAVE_BFN" ]; then
     SAVE_BFN+="$(mostly_unique_id)"
@@ -614,4 +616,4 @@ function serve_submit () {
 
 
 
-[ "$1" == --lib ] && return 0; drop_a_note "$@"; exit $?
+[ "$1" != --lib ] || return 0; drop_a_note "$@"; exit $?
