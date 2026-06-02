@@ -170,15 +170,19 @@ function defused2tty__test () {
 
 function https_read_header_lines () {
   local MAXLN="${1:-0}"
-  local CTRL_CR="$(echo -ne '\r')"
   local TIMEOUT_SEC=5
   local HDRLN=
   while [ "$MAXLN" -gt 0 ]; do
-    read -r -s -t "$TIMEOUT_SEC" HDRLN || return $?
-    HDRLN="${HDRLN%$CTRL_CR}"
-    <<<"$HDRLN" grep -Pe '\S' || return 0
+    IFS= read -rst "$TIMEOUT_SEC" HDRLN || return $?
+    HDRLN="${HDRLN%$'\r'}"
+    [ -n "$HDRLN" ] || return 0
+    # ^-- Headers are allowed to contain continuation lines ("folded header")
+    #   that may even consist of only whitespace. Only a truly empty line
+    #   (except for the final CR) marks the end of HTTP headers.
+    echo "$HDRLN"
     let MAXLN="$MAXLN-1"
   done
+  return 51
 }
 
 
